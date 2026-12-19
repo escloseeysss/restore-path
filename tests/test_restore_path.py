@@ -4,6 +4,7 @@ import sys
 import unittest
 from itertools import permutations
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from restore_path import NoPath, inventory, plan, utc
 
@@ -124,6 +125,7 @@ class CliTests(unittest.TestCase):
                 self.assertEqual(result.stderr, "")
                 data = json.loads(result.stdout)
                 self.assertEqual(data["status"], status)
+                self.assertNotIn("excluded", data)
                 if code == 0:
                     self.assertEqual(data["steps"][-1]["last_lsn"], "50000000037000001")
                 else:
@@ -134,3 +136,50 @@ class CliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stdout, "")
         self.assertIn("[50000000022000001, 50000000029000001)", result.stderr)
+
+    def test_exclusion_reproduces_gap_fixture(self):
+        result = self.run_cli("examples/ledger.json", "--exclude", "log-0210", "--json")
+        gap = self.run_cli("examples/gap.json", "--json")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(json.loads(result.stdout), {
+            **json.loads(gap.stdout), "excluded": ["log-0210"],
+        })
+
+    def test_repeated_exclusions_report_all_unavailable(self):
+        flags = [arg for row in json.loads(DEMO) for arg in ("--exclude", row["id"])]
+        result = self.run_cli("examples/ledger.json", *flags, "--exclude", "log-0210", "--json")
+        self.assertEqual(result.returncode, 1)
+        data = json.loads(result.stdout)
+        self.assertEqual(data["status"], "no_path")
+        self.assertIn("all backup sets", data["reason"])
+        self.assertEqual(data["excluded"], ["diff-0200", "full-0000", "log-0210", "log-0220"])
+
+    def test_unknown_id_is_an_input_error(self):
+        result = self.run_cli("examples/ledger.json", "--exclude", "typo", "--json")
+        self.assertEqual(result.returncode, 2)
+        data = json.loads(result.stdout)
+        self.assertEqual(data["status"], "invalid_input")
+        self.assertIn("typo", data["reason"])
+
+    def test_excluded_rows_are_still_validated(self):
+        rows = json.loads(DEMO)
+        rows[-1]["fork"] = "other"
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "mixed.json"
+            path.write_text(json.dumps(rows))
+            result = self.run_cli(path, "--exclude", "log-0220", "--json")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("recovery fork", json.loads(result.stdout)["reason"])
+
+    def test_can_use_alternative_log_without_modifying_input(self):
+        rows = json.loads(DEMO)
+        rows.append(dict(rows[-1], id="spare"))
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "spare.json"
+            path.write_text(json.dumps(rows))
+            result = self.run_cli(path, "--exclude", "log-0220", "--json")
+            self.assertEqual(path.read_text(), json.dumps(rows))
+        self.assertEqual(result.returncode, 0)
+        data = json.loads(result.stdout)
+        self.assertEqual(data["excluded"], ["log-0220"])
+        self.assertEqual(data["steps"][-1]["id"], "spare")
