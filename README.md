@@ -20,15 +20,17 @@ Candidate  ledger / main  @ 2026-03-08T02:12:00Z
  4  log   log-0220          next LSN 50000000037000001
 ```
 
-Now [remove the 02:10 backup](examples/gap.json) and ask for JSON output.
+Simulate losing the 02:10 backup without editing the inventory. This reproduces the gap in [gap.json](examples/gap.json).
 
 ```sh
-python3 restore_path.py examples/gap.json --at 2026-03-08T02:12:00Z --json
+python3 restore_path.py examples/ledger.json --at 2026-03-08T02:12:00Z --exclude log-0210 --json
 ```
 
 ```json
-{"status": "no_path", "reason": "LSN gap [50000000022000001, 50000000029000001) before log-0220"}
+{"status": "no_path", "reason": "LSN gap [50000000022000001, 50000000029000001) before log-0220", "excluded": ["log-0210"]}
 ```
+
+Repeat `--exclude BACKUP_ID` to simulate multiple losses. The planner validates the entire inventory first. Unknown IDs produce `invalid_input`. Excluding all sets produces `no_path`.
 
 Exit codes are `0` for a candidate, `1` for an incomplete path and `2` for invalid input. Run `make test` with Python 3.11+ and the standard library.
 

@@ -160,18 +160,33 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("inventory", type=Path, help="normalized JSON backup sets")
     parser.add_argument("--at", required=True, help="UTC target, e.g. 2026-03-08T02:12:00Z")
+    parser.add_argument(
+        "--exclude", metavar="BACKUP_ID", action="append", default=[],
+        help="simulate an unavailable backup set (repeatable)",
+    )
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     args = parser.parse_args()
+    excluded = set(args.exclude)
+    drill = {"excluded": sorted(excluded)} if excluded else {}
     try:
         target = utc(args.at)
         backups = inventory(args.inventory.read_text(encoding="utf-8"))
+        if excluded:
+            unknown = excluded.difference(b.id for b in backups)
+            if unknown:
+                raise ValueError(f"unknown backup IDs: {', '.join(map(repr, sorted(unknown)))}")
+            backups = [b for b in backups if b.id not in excluded]
+            if not backups:
+                raise NoPath("all backup sets were excluded")
         path = plan(backups, target)
     except (OSError, ValueError, NoPath) as exc:
         status = "no_path" if isinstance(exc, NoPath) else "invalid_input"
         if args.json:
-            print(json.dumps({"status": status, "reason": str(exc)}))
+            print(json.dumps({"status": status, "reason": str(exc), **drill}))
         else:
             print(f"{status}: {exc}", file=sys.stderr)
+            if excluded and status == "no_path":
+                print(f"Excluded: {', '.join(sorted(excluded))}", file=sys.stderr)
         return 1 if status == "no_path" else 2
 
     if args.json:
@@ -184,9 +199,12 @@ def main() -> int:
                 {"id": b.id, "kind": b.kind, "last_lsn": str(b.last_lsn)} for b in path
             ],
             "last_valid_restore_time": path[-1].last_valid_restore_time.isoformat(),
+            **drill,
         }, indent=2))
     else:
         print(f"Candidate  {path[0].database} / {path[0].fork}  @ {args.at}")
+        if excluded:
+            print(f"Excluded: {', '.join(sorted(excluded))}")
         for step, backup in enumerate(path, 1):
             print(f"{step:>2}  {backup.kind:<4}  {backup.id:<16}  next LSN {backup.last_lsn}")
     return 0
