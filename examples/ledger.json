@@ -1,0 +1,41 @@
+[
+  {
+    "id": "full-0000",
+    "kind": "full",
+    "database": "ledger",
+    "fork": "main",
+    "finished_at": "2026-03-08T00:07:00Z",
+    "checkpoint_lsn": "50000000002000001",
+    "last_lsn": "50000000005000001"
+  },
+  {
+    "id": "diff-0200",
+    "kind": "diff",
+    "database": "ledger",
+    "fork": "main",
+    "finished_at": "2026-03-08T02:01:00Z",
+    "base_id": "full-0000",
+    "base_lsn": "50000000002000001",
+    "last_lsn": "50000000022000001"
+  },
+  {
+    "id": "log-0210",
+    "kind": "log",
+    "database": "ledger",
+    "fork": "main",
+    "finished_at": "2026-03-08T02:10:01Z",
+    "first_lsn": "50000000020000001",
+    "last_lsn": "50000000029000001",
+    "last_valid_restore_time": "2026-03-08T02:09:57Z"
+  },
+  {
+    "id": "log-0220",
+    "kind": "log",
+    "database": "ledger",
+    "fork": "main",
+    "finished_at": "2026-03-08T02:20:02Z",
+    "first_lsn": "50000000029000001",
+    "last_lsn": "50000000037000001",
+    "last_valid_restore_time": "2026-03-08T02:19:58Z"
+  }
+]
